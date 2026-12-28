@@ -1,0 +1,11 @@
+{
+  "model_version": "home-credit-logreg-pca-v1",
+  "sha256": "ed4d0621b3761ad4e3b6ecb3a5a00d338cd8ef4ffa074d327c0769d0bc670ed1",
+  "evaluation": {
+    "test_rows": 150240,
+    "period_start": "2020-07-01",
+    "period_end": "2020-10-05",
+    "average_precision": 0.1031,
+    "roc_auc": 0.8272
+  }
+}

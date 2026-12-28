@@ -1,0 +1,63 @@
+[project]
+name = "credit-risk-api"
+version = "1.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.16,<2",
+    "fastapi==0.141.1",
+    "joblib==1.5.3",
+    "numpy==2.3.5",
+    "pandas==2.2.3",
+    "psycopg[binary]>=3.2,<4",
+    "pydantic==2.13.4",
+    "pydantic-settings==2.15.0",
+    "pwdlib[argon2]>=0.3,<1",
+    "pyjwt==2.13.0",
+    "scikit-learn==1.8.0",
+    "scipy==1.17.0",
+    "sqlalchemy>=2.0.40,<2.1",
+    "uvicorn==0.52.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2",
+    "mypy>=1.18,<3",
+    "pytest>=8.3,<10",
+    "pytest-cov>=6,<10",
+    "ruff>=0.12,<1",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4", "RUF"]
+allowed-confusables = ["а", "е", "р", "с", "о", "у", "х", "А", "В", "Е", "К", "М", "Н", "О", "Р", "С", "Т", "Х"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+pretty = true
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["db: PostgreSQL isolated test database"]
+pythonpath = ["."]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/schemas/features.py"]
+
+[tool.coverage.report]
+show_missing = true
+
+[[tool.mypy.overrides]]
+module = ["joblib", "scipy.special"]
+ignore_missing_imports = true

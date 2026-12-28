@@ -1,0 +1,32 @@
+name: credit-risk-tests
+
+services:
+  test-db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: credit_risk_test
+      POSTGRES_USER: test_runner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "test_runner", "-d", "credit_risk_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  tests:
+    build:
+      context: .
+      target: tests
+    environment:
+      APP_ENV: test
+      LOG_LEVEL: ERROR
+      POSTGRES_DB: credit_risk_test
+      POSTGRES_USER: test_runner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_HOST: test-db
+      POSTGRES_PORT: "5432"
+    depends_on:
+      test-db:
+        condition: service_healthy

@@ -1,0 +1,65 @@
+name: Checkpoint 4
+on:
+  pull_request:
+    branches: [main]
+    paths: ["checkpoint_4/**", ".github/workflows/checkpoint-4-ci.yml"]
+  push:
+    branches: [main]
+    paths: ["checkpoint_4/**", ".github/workflows/checkpoint-4-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: checkpoint_4
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.15"
+      - run: uv python install 3.12.16
+      - run: uv lock --check
+      - run: uv sync --locked
+      - run: uv run --locked python scripts/generate_feature_schema.py --check
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked mypy .
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/init_env.py
+      - run: docker compose -f compose.test.yaml config -q
+      - run: docker compose -f compose.test.yaml up --build --abort-on-container-exit --exit-code-from tests
+      - if: always()
+        run: docker compose -f compose.test.yaml down -v
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/init_env.py
+      - run: docker compose config -q
+      - run: docker compose up -d --build
+      - run: |
+          prediction_id=$(python3 scripts/smoke.py)
+          test -n "$prediction_id"
+          test "$(docker compose exec -T api id -u)" != 0
+          docker compose exec -T api alembic check
+          docker compose down
+          docker compose up -d
+          python3 scripts/smoke.py "$prediction_id"
+      - if: failure()
+        run: docker compose logs --tail=60
+      - if: always()
+        run: docker compose down -v
