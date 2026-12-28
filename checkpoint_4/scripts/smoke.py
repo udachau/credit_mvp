@@ -3,9 +3,10 @@ import math
 import os
 import sys
 import time
+from http.client import IncompleteRead
 from pathlib import Path
 from typing import Any
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 from uuid import UUID
 
@@ -14,26 +15,40 @@ BASE_URL = "http://127.0.0.1:8000"
 client = build_opener(ProxyHandler({}))
 
 
-def call(path: str, token: str = "", body: bytes | None = None) -> dict[str, Any]:
+def call(
+    path: str, token: str = "", body: bytes | None = None, *, timeout: float = 10
+) -> dict[str, Any]:
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
     request = Request(BASE_URL + path, data=body, headers=headers)
-    with client.open(request, timeout=10) as response:
+    with client.open(request, timeout=timeout) as response:
         data: dict[str, Any] = json.load(response)
         return data
 
 
-def check() -> None:
-    for _ in range(90):
+def wait_for_health(timeout: float = 90) -> None:
+    deadline = time.monotonic() + timeout
+    reason = "нет ответа"
+    while (remaining := deadline - time.monotonic()) > 0:
         try:
-            if call("/health")["status"] == "healthy":
-                break
-        except URLError:
-            pass
-        time.sleep(1)
-    else:
-        raise RuntimeError("Сервис не готов")
+            status = call("/health", timeout=min(3.0, remaining))["status"]
+            if status == "healthy":
+                return
+            reason = f"status={status}"
+        except HTTPError as exc:
+            if exc.code not in (502, 503, 504):
+                raise
+            exc.close()
+            reason = f"HTTP {exc.code}"
+        except (URLError, ConnectionError, TimeoutError, IncompleteRead) as exc:
+            reason = str(exc)
+        time.sleep(max(0.0, min(1.0, deadline - time.monotonic())))
+    raise RuntimeError(f"Сервис не готов за {timeout:g} с. Последний ответ /health — {reason}")
+
+
+def check() -> None:
+    wait_for_health()
     if call("/info")["model"]["feature_count"] != 349:
         raise RuntimeError("Неожиданная версия схемы")
     env = ROOT / ".env"

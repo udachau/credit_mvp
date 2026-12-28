@@ -24,6 +24,7 @@ COPY alembic.ini pyproject.toml ./
 
 FROM sources AS tests
 COPY --from=dev /opt/service/.venv ./.venv
+COPY .env.example ./
 COPY tests ./tests
 ENV COVERAGE_FILE=/tmp/credit-risk-coverage
 USER 10001:10001
