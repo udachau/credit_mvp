@@ -12,7 +12,7 @@ docker compose up -d --build --wait --wait-timeout 120
 python scripts/smoke.py
 ```
 
-Если вы обновляете существующую установку, перейдите к разделу «Обновление без потери истории». Для новой установки `init_env.py` создаёт `.env` из [.env.example](.env.example) с шестью случайными секретами. Повторный запуск без флага защищает существующий файл от перезаписи.
+Скрипт `init_env.py` создаёт `.env` из [.env.example](.env.example) с шестью случайными секретами. Повторный запуск без флага защищает существующий файл от перезаписи.
 
 В [compose.yaml](compose.yaml) только `api` собирает образ `credit-risk-api:local`. Сервисы `bootstrap` и `migrate` используют тот же образ. На чистой машине перед их отдельным запуском выполните `docker compose build api`.
 
@@ -199,81 +199,6 @@ PostgreSQL вычисляет число запросов по классам с
 
 API не может создавать таблицы, менять пользователей и версию схемы, удалять метрики или вызывать `TRUNCATE`. Сервису нужен `DELETE` на `predictions` для `DELETE /history`. Ограничение этой операции администратором приложения и разделение истории между аналитиками проверяются в FastAPI. Любой, кто получит пароль роли API, сможет напрямую читать данные этих таблиц и удалять прогнозы. Берегите `.env`. Новым таблицам выдавайте только нужные права отдельной миграцией и дополняйте проверку в [check_db_access.py](scripts/check_db_access.py).
 
-### Обновление без потери истории
-
-Сохраните прежние `.env`, имя проекта Compose и том `postgres_data`. Если раньше запускали с `-p`, добавляйте тот же параметр во все команды обновления. После замены файлов проекта выполните из `checkpoint_4` следующую команду.
-
-```bash
-python scripts/init_env.py --upgrade
-```
-
-В существующий файл добавятся только недостающие ключи `MIGRATOR_DB_*` и `APP_DB_*`. Повторный запуск сохранит сгенерированные значения. Оставьте прежний `POSTGRES_USER`, в том числе `credit_risk`. Если потеряли `.env`, сначала восстановите его из своей резервной копии. При смене пароля роли измените его и в PostgreSQL.
-
-Перед миграцией остановите отправку запросов. Для базы с ценными данными сохраните дамп за пределами репозитория. Пример для Bash создаёт новый файл в домашнем каталоге. Если архив не удаётся получить или прочитать, разберитесь с причиной до обновления.
-
-```bash
-docker compose stop api
-docker compose up -d --wait db
-docker compose exec -T db sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /tmp/pre-roles.dump && pg_restore -l /tmp/pre-roles.dump >/dev/null'
-docker compose cp db:/tmp/pre-roles.dump "$HOME/credit-risk-$(date +%Y%m%d-%H%M%S).dump"
-```
-
-Соберите новую версию и проверьте роль API. Для чтения прежней записи аналитика передайте её UUID вместо `ВАШ_UUID`. Если примера `application_02` в истории ещё нет, запуск `python scripts/smoke.py` без аргумента создаст его.
-
-```bash
-docker compose up -d --build --wait --wait-timeout 120
-docker compose exec -T api python -m scripts.check_db_access
-python scripts/smoke.py ВАШ_UUID
-```
-
-### Проверка миграций и готовности
-
-При запуске API функция `get_expected_heads()` один раз получает все конечные ревизии из `migrations/versions` через `ScriptDirectory.get_heads()`. На каждом `GET /health` сервис читает ревизии базы через `MigrationContext.get_current_heads()`. Нужны совпадающие непустые множества, доступ к столбцам трёх таблиц через `LIMIT 0` и загруженный предиктор. При ошибке возвращается `503` с указанием компонента. Эндпоинт не меняет схему.
-
-После добавления ревизии проверьте её `upgrade` и `downgrade` и пересоберите сервис через `docker compose up -d --build --wait --wait-timeout 120`. Вручную обновлять номер версии в коде не требуется. Проект использует линейную историю для `alembic upgrade head`. Если при слиянии веток появилось несколько вершин, согласуйте их и создайте объединяющую ревизию.
-
-```bash
-docker compose ps -a
-docker compose logs --tail=60 db bootstrap migrate api
-docker compose run --rm -T --no-deps migrate alembic current --check-heads
-docker compose run --rm -T --no-deps migrate alembic check
-docker compose exec -T api python -m scripts.check_db_access
-```
-
-`current --check-heads` проверяет применённые ревизии. `check` ищет расхождения схемы с метаданными ORM, которые видит автогенерация. Права подключения API проверяются отдельным скриптом. Обычная остановка `docker compose down` сохраняет том.
-
-### Чистая пересборка и проверка с нуля
-
-Чтобы проверить новую базу и сохранить прежнюю, используйте отдельное имя проекта. Порт 8000 должен быть свободен. Команды рассчитаны на существующий обновлённый `.env`. При первом запуске создайте его через `python scripts/init_env.py`. Выполните в Bash из `checkpoint_4`.
-
-```bash
-docker compose down
-CHECK="credit-risk-check-$(date +%Y%m%d%H%M%S)"
-docker compose -p "$CHECK" pull db
-docker compose -p "$CHECK" build --pull --no-cache api
-docker compose -p "$CHECK" up -d --no-build --wait --wait-timeout 120
-docker compose -p "$CHECK" ps -a
-docker compose -p "$CHECK" exec -T api python -m scripts.check_db_access
-python scripts/smoke.py
-```
-
-После успешной проверки удалите **только временный проект** и запустите основной. Не закрывайте оболочку между блоками.
-
-```bash
-docker compose -p "${CHECK:?}" down -v
-docker compose up -d --wait --wait-timeout 120
-```
-
-**Полный сброс основной базы уничтожит пользователей, историю и статистику.** Только для одноразовой установки, данные которой можно удалить, выполните команды ниже. Файл `.env` сохранится.
-
-```bash
-docker compose down -v --remove-orphans
-docker compose pull db
-docker compose build --pull --no-cache api
-docker compose up -d --no-build --wait --wait-timeout 120
-python scripts/smoke.py
-```
-
 ## Тесты и проверки
 
 Тестовый Compose создаёт отдельную БД в памяти. После создания `.env` запустите
@@ -312,7 +237,3 @@ APP_ENV=test POSTGRES_DB=credit_risk_test uv run --locked pytest -q --cov=app --
 ```
 
 [GitHub Actions](../.github/workflows/checkpoint-4-ci.yml) содержит три задания. Первое проверяет зависимости, схему, линтер, форматирование и типы. Второе запускает тесты в Compose. Третье поднимает сервис, проверяет UID контейнера, права в PostgreSQL, ревизии Alembic, соответствие ORM и доступность прогноза после пересоздания контейнеров.
-
-## Перед сдачей
-
-Проверьте права на распространение модели и примеров данных перед публичной публикацией. В общем Pull Request укажите состав команды и фактический вклад каждого участника. Откройте доступ проверяющим. Каждый участник PRO отдельно прикрепляет ссылку на этот Pull Request в Akhcheck.
