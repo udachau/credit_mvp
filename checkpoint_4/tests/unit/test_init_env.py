@@ -27,3 +27,21 @@ def test_keep_existing_env(tmp_path: Path) -> None:
     with pytest.raises(FileExistsError):
         initialize(tmp_path)
     assert path.read_text() == "APP_ENV=test\n"
+
+
+def test_upgrade_env(tmp_path: Path) -> None:
+    (tmp_path / ".env.example").write_bytes((ROOT / ".env.example").read_bytes())
+    path = tmp_path / ".env"
+    old = b"POSTGRES_USER=credit_risk\r\nPOSTGRES_PASSWORD=original\r\nAPP_DB_USER=existing"
+    path.write_bytes(old)
+    initialize(tmp_path, upgrade=True)
+    new = path.read_bytes()
+    assert new.startswith(old + b"\n")
+    assert new.count(b"APP_DB_USER=") == 1
+    fields = dict(s.split("=", 1) for s in path.read_text().splitlines())
+    assert fields["MIGRATOR_DB_USER"] == "credit_risk_migrator"
+    passwords = [fields[f"{role}_DB_PASSWORD"] for role in ("MIGRATOR", "APP")]
+    assert len(set(passwords)) == 2
+    assert all(len(bytes.fromhex(password)) == 32 for password in passwords)
+    initialize(tmp_path, upgrade=True)
+    assert path.read_bytes() == new

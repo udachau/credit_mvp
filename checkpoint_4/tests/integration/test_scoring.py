@@ -163,3 +163,26 @@ def test_delete_guard(client: TestClient, admin: dict[str, str], sample: dict[st
     assert rejected.json()["error"]["details"][0]["field"] == "body"
     assert client.delete("/history", headers=admin).json() == {"deleted_count": 1}
     assert client.delete("/history", headers=admin).json() == {"deleted_count": 0}
+
+
+@pytest.mark.parametrize(
+    "value,other_null", [("__MISSING__", False), (" \t__MISSING__\n", False), ("__MISSING__", True)]
+)
+def test_reserved_category(
+    client: TestClient,
+    analyst: dict[str, str],
+    sample: dict[str, Any],
+    value: str,
+    other_null: bool,
+) -> None:
+    field = "applprev_2__cacccardblochreas_147M__first_known"
+    if other_null:
+        sample["features"] = dict.fromkeys(sample["features"])
+    sample["features"][field] = value
+    response = client.post("/forward", json=sample, headers=analyst)
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["details"][0]["field"] == f"body.features.{field}"
+    assert "null" in error["details"][0]["message"]
+    assert client.get("/history", headers=analyst).json()["total"] == 0

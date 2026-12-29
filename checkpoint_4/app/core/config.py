@@ -7,7 +7,7 @@ from sqlalchemy import URL
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION = "1.0.0"
-REVISION = "001_initial_schema"
+ROLE_PATTERN = r"^[a-z_][a-z0-9_]{0,62}$"
 
 
 class DatabaseSettings(BaseSettings):
@@ -32,7 +32,30 @@ class DatabaseSettings(BaseSettings):
         )
 
 
+class BootstrapSettings(DatabaseSettings):
+    app_db_user: str = Field(pattern=ROLE_PATTERN)
+    app_db_password: SecretStr = Field(min_length=16)
+    migrator_db_user: str = Field(pattern=ROLE_PATTERN)
+    migrator_db_password: SecretStr = Field(min_length=16)
+
+    @model_validator(mode="after")
+    def separate_roles(self) -> Self:
+        if len({self.postgres_user, self.migrator_db_user, self.app_db_user}) != 3:
+            raise ValueError("Роли PostgreSQL должны различаться")
+        if len({self.postgres_password, self.migrator_db_password, self.app_db_password}) != 3:
+            raise ValueError("Пароли ролей PostgreSQL должны различаться")
+        return self
+
+
+class MigrationSettings(DatabaseSettings):
+    postgres_user: str = Field(validation_alias="MIGRATOR_DB_USER", pattern=ROLE_PATTERN)
+    postgres_password: SecretStr = Field(validation_alias="MIGRATOR_DB_PASSWORD", min_length=16)
+    app_db_user: str = Field(pattern=ROLE_PATTERN)
+
+
 class Settings(DatabaseSettings):
+    postgres_user: str = Field(validation_alias="APP_DB_USER", pattern=ROLE_PATTERN)
+    postgres_password: SecretStr = Field(validation_alias="APP_DB_PASSWORD", min_length=16)
     app_name: str = "Credit Risk Scoring API"
     app_env: Literal["development", "test", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
@@ -42,7 +65,7 @@ class Settings(DatabaseSettings):
     model_metadata_path: Path = ROOT / "artifacts/metadata.json"
 
 
-class SeedSettings(DatabaseSettings):
+class SeedSettings(MigrationSettings):
     admin_username: str = Field(default="admin", min_length=1, max_length=64)
     analyst_username: str = Field(default="analyst", min_length=1, max_length=64)
     admin_password: SecretStr = Field(min_length=12, max_length=256)

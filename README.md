@@ -24,12 +24,12 @@
 ```bash
 cd checkpoint_4
 python scripts/init_env.py
-docker compose up -d --build
+docker compose up -d --build --wait --wait-timeout 120
 python scripts/smoke.py
 curl -fsS http://127.0.0.1:8000/info
 ```
 
-[Swagger UI](http://127.0.0.1:8000/docs) доступен после запуска. Проверочный скрипт создаёт одну запись и выводит её UUID. При повторном запуске используйте существующий `.env`.
+[Swagger UI](http://127.0.0.1:8000/docs) доступен после запуска. Проверочный скрипт создаёт одну запись и выводит её UUID. Если база уже создана в предыдущей версии, сохраните `.env` и том. Перед первым запуском новой версии выполните `python scripts/init_env.py --upgrade` из `checkpoint_4`. Порядок обновления и проверки с нуля приведён в [руководстве сервиса](checkpoint_4/README.md).
 
 ## План работы
 

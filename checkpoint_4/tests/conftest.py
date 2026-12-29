@@ -12,12 +12,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, text
 from sqlalchemy.pool import NullPool
 
-from app.core.config import ROOT, DatabaseSettings, SeedSettings, Settings
+from app.core.config import ROOT, BootstrapSettings, DatabaseSettings, SeedSettings, Settings
 from app.db.models import Prediction, RequestMetric
 from app.db.session import Database
 from app.main import create_app
 from app.ml.loader import load_artifact
 from app.ml.predictor import CreditRiskPredictor
+from scripts.bootstrap_db import bootstrap
 from scripts.seed_users import seed
 
 
@@ -39,6 +40,7 @@ def config() -> Iterator[Settings]:
     if os.environ.get("APP_ENV") != "test" or os.environ.get("POSTGRES_DB") != "credit_risk_test":
         pytest.fail("APP_ENV=test and POSTGRES_DB=credit_risk_test required")
     db_name = "scoring_test_" + token_hex(8)
+    roles = {"MIGRATOR": db_name + "_migrator", "APP": db_name + "_app"}
     engine = create_engine(
         DatabaseSettings().database_url, isolation_level="AUTOCOMMIT", poolclass=NullPool
     )
@@ -51,6 +53,11 @@ def config() -> Iterator[Settings]:
             for role in ("ADMIN", "ANALYST"):
                 env.setenv(f"{role}_USERNAME", role.lower())
                 env.setenv(f"{role}_PASSWORD", token_hex(24))
+            for role, name in roles.items():
+                env.setenv(f"{role}_DB_USER", name)
+                env.setenv(f"{role}_DB_PASSWORD", token_hex(24))
+            bootstrap(BootstrapSettings())
+            bootstrap(BootstrapSettings())
             alembic = Config(str(ROOT / "alembic.ini"))
             command.upgrade(alembic, "head")
             command.downgrade(alembic, "base")
@@ -61,12 +68,14 @@ def config() -> Iterator[Settings]:
     finally:
         with engine.connect() as conn:
             conn.execute(text(f'DROP DATABASE "{db_name}" WITH (FORCE)'))
+            for name in roles.values():
+                conn.execute(text(f'DROP ROLE IF EXISTS "{name}"'))
         engine.dispose()
 
 
 @pytest.fixture(scope="session")
 def db(config: Settings) -> Iterator[Database]:
-    database = Database(config)
+    database = Database(SeedSettings())
     try:
         seed(database, SeedSettings())
         yield database

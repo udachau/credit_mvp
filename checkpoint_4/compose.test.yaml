@@ -10,7 +10,7 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "test_runner", "-d", "credit_risk_test"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "test_runner", "-d", "credit_risk_test"]
       interval: 2s
       timeout: 3s
       retries: 30

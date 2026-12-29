@@ -1,7 +1,10 @@
-from sqlalchemy import create_engine, select, text
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.config import REVISION, DatabaseSettings
+from app.core.config import ROOT, DatabaseSettings
 from app.db.models import Prediction, RequestMetric, User
 
 
@@ -25,8 +28,14 @@ class Database:
         self.engine.dispose()
 
 
-def schema_ready(session: Session) -> bool:
-    if session.scalar(text("SELECT version_num FROM alembic_version")) != REVISION:
+def get_expected_heads() -> frozenset[str]:
+    scripts = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini")))
+    return frozenset(scripts.get_heads())
+
+
+def schema_ready(session: Session, expected_heads: frozenset[str]) -> bool:
+    context = MigrationContext.configure(session.connection())
+    if not expected_heads or frozenset(context.get_current_heads()) != expected_heads:
         return False
     for table in (User, Prediction, RequestMetric):
         session.execute(select(table).limit(0))

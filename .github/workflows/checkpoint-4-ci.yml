@@ -55,7 +55,9 @@ jobs:
           prediction_id=$(python3 scripts/smoke.py)
           test -n "$prediction_id"
           test "$(docker compose exec -T api id -u)" != 0
-          docker compose exec -T api alembic check
+          docker compose run --rm -T --no-deps migrate alembic current --check-heads
+          docker compose run --rm -T --no-deps migrate alembic check
+          docker compose exec -T api python -m scripts.check_db_access
           docker compose down
           docker compose up -d --wait --wait-timeout 120
           python3 scripts/smoke.py "$prediction_id"

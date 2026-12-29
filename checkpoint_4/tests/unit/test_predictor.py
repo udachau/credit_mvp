@@ -102,3 +102,13 @@ def test_checksum(tmp_path: Path) -> None:
 def test_dimensions(predictor: CreditRiskPredictor) -> None:
     with pytest.raises(ValueError):
         validate_artifact(replace(predictor.artifact, offset=np.zeros(3, dtype=np.float32)))
+
+
+def test_all_categorical_fields_reject_marker(
+    sample: dict[str, Any], predictor: CreditRiskPredictor
+) -> None:
+    categories = predictor.artifact.categorical_columns
+    sample["features"].update(dict.fromkeys(categories, "__MISSING__"))
+    with pytest.raises(ValidationError) as error:
+        PredictionRequest.model_validate(sample)
+    assert {e["loc"] for e in error.value.errors()} == {("features", key) for key in categories}

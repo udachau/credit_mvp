@@ -1,5 +1,6 @@
 import numpy as np
 
+from app.core.constants import MISSING_CATEGORY
 from app.ml.artifact import ModelArtifact, Vector
 from app.schemas.features import ApplicationFeatures
 
@@ -19,7 +20,7 @@ def encode_categories(features: ApplicationFeatures, a: ModelArtifact) -> tuple[
         a.categorical_columns, a.category_maps, a.category_defaults, strict=True
     ):
         value: str | None = getattr(features, name)
-        key = "__MISSING__" if value is None else value
+        key = MISSING_CATEGORY if value is None else value
         if value is not None and key not in mapping:
             fallback += 1
         index = mapping.get(key, default)

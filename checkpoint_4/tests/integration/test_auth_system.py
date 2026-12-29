@@ -35,7 +35,7 @@ def test_health(client: TestClient) -> None:
 
 
 def test_unready_db(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(system, "schema_ready", lambda session: False)
+    monkeypatch.setattr(system, "schema_ready", lambda session, heads: False)
     assert client.get("/health").status_code == 503
     assert client.get("/info").status_code == 200
 

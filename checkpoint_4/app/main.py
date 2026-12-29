@@ -10,7 +10,7 @@ from app.api.router import router
 from app.api.routes.predictions import EXAMPLES
 from app.core.config import ROOT, VERSION, Settings
 from app.core.logging import configure_logging, log
-from app.db.session import Database
+from app.db.session import Database, get_expected_heads
 from app.middleware.metrics import MetricsMiddleware
 from app.ml.loader import load_artifact
 from app.ml.predictor import CreditRiskPredictor
@@ -40,6 +40,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
         api.state.db = db
         api.state.settings = settings
         try:
+            api.state.expected_heads = get_expected_heads()
             log.info("loading_model")
             artifact = load_artifact(
                 ROOT / settings.model_path, ROOT / settings.model_metadata_path

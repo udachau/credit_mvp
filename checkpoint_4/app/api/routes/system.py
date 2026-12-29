@@ -21,7 +21,7 @@ def info(request: Request) -> ServiceInfo:
 )
 def health(request: Request, response: Response, session: SessionDep) -> HealthResponse:
     try:
-        database = schema_ready(session)
+        database = schema_ready(session, request.app.state.expected_heads)
     except SQLAlchemyError:
         database = False
     model = request.app.state.predictor is not None

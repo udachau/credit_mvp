@@ -1,9 +1,20 @@
 from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+from app.core.constants import MISSING_CATEGORY
+
+
+def validate_category(value: str) -> str:
+    if value.strip() == MISSING_CATEGORY:
+        raise ValueError("Используйте null для отсутствующего значения")
+    return value
+
 
 Number = Annotated[float, Field(ge=-3.4028234e38, le=3.4028234e38, allow_inf_nan=False)]
-Category = Annotated[str, Field(min_length=1, max_length=512, pattern=r"\S")]
+Category = Annotated[
+    str, Field(min_length=1, max_length=512, pattern=r"\S"), AfterValidator(validate_category)
+]
 
 
 class ApplicationFeatures(BaseModel):

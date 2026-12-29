@@ -2,37 +2,51 @@ x-database: &database
   POSTGRES_HOST: db
   POSTGRES_PORT: "5432"
   POSTGRES_DB: ${POSTGRES_DB:-credit_risk}
-  POSTGRES_USER: ${POSTGRES_USER:-credit_risk}
-  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+  APP_DB_USER: ${APP_DB_USER:-credit_risk_app}
 
 x-service: &service
   image: credit-risk-api:local
-  build:
-    context: .
-    target: runtime
+  pull_policy: never
 
 services:
   db:
     image: postgres:17-bookworm
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-credit_risk}
-      POSTGRES_USER: ${POSTGRES_USER:-credit_risk}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
       timeout: 3s
       retries: 20
 
-  migrate:
+  bootstrap:
     <<: *service
     depends_on:
       db:
         condition: service_healthy
     environment:
       <<: *database
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      MIGRATOR_DB_USER: ${MIGRATOR_DB_USER:-credit_risk_migrator}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?Run python scripts/init_env.py --upgrade}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Run python scripts/init_env.py --upgrade}
+    command: ["python", "-m", "scripts.bootstrap_db"]
+    restart: "no"
+
+  migrate:
+    <<: *service
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    environment:
+      <<: *database
+      MIGRATOR_DB_USER: ${MIGRATOR_DB_USER:-credit_risk_migrator}
+      MIGRATOR_DB_PASSWORD: ${MIGRATOR_DB_PASSWORD:?Run python scripts/init_env.py --upgrade}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
       ANALYST_USERNAME: ${ANALYST_USERNAME:-analyst}
@@ -42,6 +56,9 @@ services:
 
   api:
     <<: *service
+    build:
+      context: .
+      target: runtime
     depends_on:
       db:
         condition: service_healthy
@@ -49,6 +66,7 @@ services:
         condition: service_completed_successfully
     environment:
       <<: *database
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Run python scripts/init_env.py --upgrade}
       APP_NAME: ${APP_NAME:-Credit Risk Scoring API}
       APP_ENV: ${APP_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}

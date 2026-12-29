@@ -1,11 +1,13 @@
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from app.core.config import DatabaseSettings
+from app.core.config import MigrationSettings
 from app.db.models import Prediction
 
 metadata = Prediction.metadata
-url = DatabaseSettings().database_url
+settings = MigrationSettings()
+url = settings.database_url
+context.config.attributes["app_db_user"] = settings.app_db_user
 
 if context.is_offline_mode():
     context.configure(url=url, target_metadata=metadata, literal_binds=True)
